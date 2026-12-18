@@ -41,7 +41,7 @@ Return ONLY valid JSON with no markdown fences, matching this exact schema:
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-for attempt in range(3):
+    for attempt in range(3):
     r = requests.post(url, json=payload, timeout=60)
     if r.status_code == 503 and attempt < 2:
         print(f"Gemini 503 busy, retrying in 15s (attempt {attempt + 1}/3)...")
