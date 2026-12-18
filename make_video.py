@@ -212,9 +212,10 @@ def synthesize_sfx(sfx_type, out_path):
         af = "lowpass=f=220,volume=0.95"
         dur = 0.9
 
+    safe_expr = expr.replace(",", r"\,")
     subprocess.check_call([
         "ffmpeg", "-y", "-f", "lavfi",
-        "-i", f"aevalsrc={expr}:s=44100:d={dur}",
+        "-i", f"aevalsrc={safe_expr}:s=44100:d={dur}",
         "-af", af,
         "-ar", "44100", "-ac", "2", out_path
     ])
