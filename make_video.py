@@ -44,8 +44,8 @@ Return ONLY valid JSON with no markdown fences, matching this exact schema:
 
     for attempt in range(3):
         r = requests.post(url, json=payload, timeout=60)
-        if r.status_code == 503 and attempt < 2:
-            print(f"Gemini 503 busy, retrying in 15s (attempt {attempt + 1}/3)...")
+        if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            print(f"Gemini {r.status_code} busy, retrying in 15s (attempt {attempt + 1}/3)...")
             time.sleep(15)
             continue
         r.raise_for_status()
@@ -53,13 +53,37 @@ Return ONLY valid JSON with no markdown fences, matching this exact schema:
         return json.loads(text)
 
 
-def download_image(prompt, out_path):
+def make_fallback_bg(out_path, index):
+    img = Image.new("RGB", (W, H), (8, 8, 16))
+    draw = ImageDraw.Draw(img)
+    base = 10 + index * 4
+    for y in range(H):
+        shade = int(base + (y / H) * 28)
+        draw.line([(0, y), (W, y)], fill=(shade, shade // 2, shade + 12))
+    img.save(out_path, quality=90)
+
+
+def download_image(prompt, out_path, index=0):
     encoded = urllib.parse.quote(prompt)
     url = f"https://image.pollinations.ai/prompt/{encoded}?width=768&height=1344&nologo=true"
-    r = requests.get(url, timeout=120)
-    r.raise_for_status()
-    with open(out_path, "wb") as f:
-        f.write(r.content)
+    for attempt in range(4):
+        try:
+            r = requests.get(url, timeout=120)
+            if r.status_code in (429, 500, 502, 503, 504):
+                print(f"Pollinations {r.status_code} on image {index + 1}, retrying in 30s (attempt {attempt + 1}/4)...")
+                time.sleep(30)
+                continue
+            r.raise_for_status()
+            with open(out_path, "wb") as f:
+                f.write(r.content)
+            return
+        except requests.RequestException as e:
+            print(f"Image {index + 1} request error: {e}")
+            if attempt < 3:
+                time.sleep(30)
+
+    print(f"Image {index + 1} unavailable after 4 tries; using dark fallback background.")
+    make_fallback_bg(out_path, index)
 
 
 async def make_voiceover(text, out_path):
@@ -204,22 +228,5 @@ def main():
     print("Generated:", story["title"])
 
     img_paths = []
-    for i, scene_prompt in enumerate(story["scenes"][:4]):
-        path = f"scene_{i}.jpg"
-        print(f"Fetching image {i + 1}/4...")
-        download_image(scene_prompt, path)
-        img_paths.append(path)
-        if i < len(story["scenes"]) - 1:
-            time.sleep(50)
-
-    asyncio.run(make_voiceover(story["narration"], "voice.mp3"))
-    build_yellow_word_ass("voice.mp3", "subs.ass")
-    build_video(img_paths, "voice.mp3", "subs.ass", "final_short.mp4")
-    make_thumbnail(img_paths[0], story["title"], "thumbnail.jpg")
-    send_telegram("final_short.mp4", "thumbnail.jpg", story["title"], story["caption"])
-    print("Done! Sent to Telegram.")
-
-
-if __name__ == "__main__":
-    main()
-    
+    for i, scene_prompt in enumerate(story["scenes"][:
+                                     
