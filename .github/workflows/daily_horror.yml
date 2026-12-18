@@ -2,8 +2,18 @@ name: Daily Horror Short
 
 on:
   schedule:
-    - cron: "30 12 * * *"   # Runs daily at 6:00 PM IST
-  workflow_dispatch:        # Lets you trigger manually from GitHub app/browser
+    - cron: '30 3 * * *'   # 9:00 AM IST -> English ritual horror
+    - cron: '30 12 * * *'  # 6:00 PM IST -> Hindi/Hinglish folklore
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Which video style to generate'
+        required: true
+        default: 'english'
+        type: choice
+        options:
+          - english
+          - hindi
 
 jobs:
   build:
@@ -26,5 +36,5 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          VIDEO_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '30 12 * * *' && 'hindi' || 'english') }}
         run: python make_video.py
-        
