@@ -115,7 +115,6 @@ def download_image(prompt, out_path, index=0):
                 continue
             with open(out_path, "wb") as f:
                 f.write(r.content)
-            # Validate it's a readable image
             with Image.open(out_path) as check:
                 check.verify()
             print(f"Image {index + 1} saved ({len(r.content)} bytes, seed={seed})")
@@ -133,40 +132,52 @@ def make_voiceover(text, out_path):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{TTS_MODEL}:generateContent?key={GEMINI_API_KEY}"
 
     if MODE == "hindi":
-        direction = (
-            "Read the following Hindi horror story like a chilling, low-voiced late-night "
-            "storyteller. Speak naturally in a native Indian Hindi accent, with tense pauses "
-            "and eerie suspense. Read ONLY the story text:\n\n"
-        )
+        directions = [
+            "Read the following Hindi suspense story like a chilling, low-voiced late-night storyteller. Speak naturally in a native Indian Hindi accent, with tense pauses. Read ONLY the story text:\n\n",
+            "Read the following Hindi story slowly in a calm, deep voice. Read ONLY the story text:\n\n",
+            "",
+        ]
     else:
-        direction = (
-            "Read the following horror story like a chilling, low-voiced late-night "
-            "narrator. Slow, deliberate pacing with tense pauses and eerie suspense. "
-            "Read ONLY the story text:\n\n"
-        )
+        directions = [
+            "Read the following suspense story like a chilling, low-voiced late-night narrator. Slow, deliberate pacing with tense pauses. Read ONLY the story text:\n\n",
+            "Read the following story slowly in a calm, deep voice. Read ONLY the story text:\n\n",
+            "",
+        ]
 
-    payload = {
-        "contents": [{"parts": [{"text": direction + text}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": TTS_VOICE
+    for attempt in range(3):
+        direction = directions[attempt]
+        payload = {
+            "contents": [{"parts": [{"text": direction + text}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {
+                            "voiceName": TTS_VOICE
+                        }
                     }
                 }
             }
         }
-    }
 
-    for attempt in range(3):
         r = requests.post(url, json=payload, timeout=120)
         if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
             print(f"Gemini TTS {r.status_code} busy, retrying in 15s (attempt {attempt + 1}/3)...")
             time.sleep(15)
             continue
         r.raise_for_status()
-        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+
+        data = r.json()
+        candidates = data.get("candidates", [])
+        if not candidates or "content" not in candidates[0] or "parts" not in candidates[0]["content"]:
+            reason = candidates[0].get("finishReason", "UNKNOWN") if candidates else "NO_CANDIDATES"
+            print(f"Gemini TTS missing content on attempt {attempt + 1}/3 (finishReason={reason})")
+            if attempt < 2:
+                time.sleep(10)
+                continue
+            raise RuntimeError(f"Gemini TTS failed after 3 attempts: {json.dumps(data)[:500]}")
+
+        part = candidates[0]["content"]["parts"][0]["inlineData"]
         raw_pcm = base64.b64decode(part["data"])
 
         with open("voice_raw.pcm", "wb") as f:
@@ -220,8 +231,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     word_events = []
 
     if MODE == "hindi":
-        # Use Whisper only to find actual speech start/end bounds;
-        # render the exact Devanagari script from Gemini so Urdu never appears.
         whisper_times = []
         for seg in segments:
             if not seg.words:
@@ -515,4 +524,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    
