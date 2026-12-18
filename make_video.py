@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import re
 import urllib.parse
 import subprocess
 import asyncio
@@ -13,8 +14,12 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
+# Natural narrator options:
+#   "en-US-AndrewNeural"  (warm, confident US male)
+#   "en-GB-RyanNeural"    (natural UK male)
+#   "en-US-BrianNeural"   (casual, approachable US male)
 MODEL = "gemini-3.5-flash-lite"
-VOICE = "en-US-ChristopherNeural"  # Deep, moody narration voice
+VOICE = "en-US-AndrewNeural"
 W, H = 1080, 1920
 
 
@@ -22,6 +27,12 @@ def generate_story():
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
     prompt = """
 Write a chilling 40-50 second short-form horror story in the "strange town rule" style (like glowing footprints, midnight curfew, weird warnings, and a sudden cliffhanger twist).
+
+Make sure the 4 image prompts match the story IN EXACT ORDER:
+- Scene 1 = opening hook (first 25% of the narration)
+- Scene 2 = building tension / the warning or strange sound (25-50%)
+- Scene 3 = the creepy detail or reveal (50-75%)
+- Scene 4 = the final twist / cliffhanger (75-100%)
 
 Return ONLY valid JSON with no markdown fences, matching this exact schema:
 {
@@ -87,7 +98,7 @@ def download_image(prompt, out_path, index=0):
 
 
 async def make_voiceover(text, out_path):
-    communicate = edge_tts.Communicate(text, VOICE, rate="-5%", pitch="-4Hz")
+    communicate = edge_tts.Communicate(text, VOICE, rate="-2%", pitch="-2Hz")
     await communicate.save(out_path)
 
 
@@ -124,19 +135,140 @@ Style: Default,DejaVu Sans,84,&H0000FFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = [header]
+    word_events = []
+
     for seg in segments:
         if not seg.words:
             continue
         for w in seg.words:
-            word = w.word.strip().upper().replace("{", "").replace("}", "")
-            if not word:
+            raw_word = w.word.strip()
+            display_word = raw_word.upper().replace("{", "").replace("}", "")
+            if not display_word:
                 continue
             start = format_ass_time(w.start)
             end = format_ass_time(max(w.end, w.start + 0.08))
-            lines.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{word}\n")
+            lines.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{display_word}\n")
+
+            clean = re.sub(r"[^a-z]", "", raw_word.lower())
+            if clean:
+                word_events.append((clean, float(w.start)))
 
     with open(ass_path, "w", encoding="utf-8") as f:
         f.writelines(lines)
+
+    return word_events
+
+
+def synthesize_sfx(sfx_type, out_path):
+    if sfx_type == "tap":
+        # Triple sharp glass/wood tap
+        expr = (
+            "0.75*sin(2*PI*420*t)*exp(-42*t)"
+            "+0.65*gt(t,0.19)*sin(2*PI*460*(t-0.19))*exp(-45*(t-0.19))"
+            "+0.80*gt(t,0.38)*sin(2*PI*400*(t-0.38))*exp(-40*(t-0.38))"
+        )
+        af = "lowpass=f=1800,volume=0.85"
+        dur = 0.7
+    elif sfx_type == "scratch":
+        # Filtered scraping noise burst
+        subprocess.check_call([
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", "anoisesrc=color=pink:amplitude=0.55:duration=0.65",
+            "-af", "bandpass=f=1400:width_type=h:w=900,tremolo=f=9:d=0.8,afade=t=in:d=0.05,afade=t=out:st=0.45:d=0.2,volume=0.75",
+            "-ar", "44100", "-ac", "2", out_path
+        ])
+        return
+    elif sfx_type == "footstep":
+        # Two muffled heavy steps
+        expr = (
+            "0.7*sin(2*PI*95*t)*exp(-22*t)"
+            "+0.65*gt(t,0.45)*sin(2*PI*88*(t-0.45))*exp(-22*(t-0.45))"
+        )
+        af = "lowpass=f=450,volume=0.85"
+        dur = 0.85
+    elif sfx_type == "creak":
+        # Slow eerie door creak
+        expr = "0.45*sin(2*PI*(180+70*sin(2*PI*2.2*t))*t)*sin(PI*t/0.9)"
+        af = "bandpass=f=520:width_type=h:w=400,volume=0.55"
+        dur = 0.9
+    else:  # boom / slam
+        expr = "0.9*sin(2*PI*65*t)*exp(-7*t)"
+        af = "lowpass=f=220,volume=0.9"
+        dur = 0.9
+
+    subprocess.check_call([
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", f"aevalsrc={expr}:s=44100:d={dur}",
+        "-af", af,
+        "-ar", "44100", "-ac", "2", out_path
+    ])
+
+
+def build_mixed_audio(voice_path, word_events, out_audio):
+    total_dur = get_audio_duration(voice_path)
+
+    # 1. Subtle dark ambient drone
+    drone_path = "drone.wav"
+    drone_expr = "0.08*sin(2*PI*55*t)+0.05*sin(2*PI*82.4*t)+0.03*sin(2*PI*110*t)+0.02*sin(2*PI*58*t)"
+    subprocess.check_call([
+        "ffmpeg", "-y", "-f", "lavfi",
+        "-i", f"aevalsrc={drone_expr}:s=44100:d={total_dur:.2f}",
+        "-af", f"lowpass=f=260,afade=t=in:d=1.2,afade=t=out:st={max(total_dur - 1.5, 0):.2f}:d=1.5,volume=0.55",
+        "-ar", "44100", "-ac", "2", drone_path
+    ])
+
+    # 2. Match horror trigger words to SFX
+    keyword_map = {
+        "tap": "tap", "taps": "tap", "tapped": "tap", "tapping": "tap",
+        "knock": "tap", "knocks": "tap", "knocked": "tap", "knocking": "tap",
+        "scratch": "scratch", "scratches": "scratch", "scratched": "scratch", "scratching": "scratch",
+        "footstep": "footstep", "footsteps": "footstep", "steps": "footstep",
+        "creak": "creak", "creaks": "creak", "creaked": "creak", "creaking": "creak",
+        "slam": "boom", "slammed": "boom", "bang": "boom", "banged": "boom", "boom": "boom",
+    }
+
+    triggers = []
+    last_time = {}
+    for word, ts in word_events:
+        if word in keyword_map:
+            sfx_type = keyword_map[word]
+            if ts - last_time.get(sfx_type, -10.0) >= 2.5:
+                triggers.append((sfx_type, ts))
+                last_time[sfx_type] = ts
+                print(f"SFX cue: '{word}' -> {sfx_type} at {ts:.2f}s")
+            if len(triggers) >= 6:
+                break
+
+    sfx_files = {}
+    inputs = ["-i", voice_path, "-i", drone_path]
+    filter_parts = ["[0:a]volume=1.0[v]", "[1:a]volume=0.6[d]"]
+    mix_labels = ["[v]", "[d]"]
+
+    for idx, (sfx_type, ts) in enumerate(triggers):
+        if sfx_type not in sfx_files:
+            p = f"sfx_{sfx_type}.wav"
+            synthesize_sfx(sfx_type, p)
+            sfx_files[sfx_type] = p
+
+        inputs.extend(["-i", sfx_files[sfx_type]])
+        input_idx = idx + 2
+        delay_ms = int(ts * 1000)
+        label = f"s{idx}"
+        filter_parts.append(f"[{input_idx}:a]adelay={delay_ms}|{delay_ms},volume=0.75[{label}]")
+        mix_labels.append(f"[{label}]")
+
+    n_inputs = len(mix_labels)
+    filter_parts.append(
+        f"{''.join(mix_labels)}amix=inputs={n_inputs}:duration=first:normalize=0,alimiter=limit=0.95[out]"
+    )
+
+    subprocess.check_call([
+        "ffmpeg", "-y", *inputs,
+        "-filter_complex", ";".join(filter_parts),
+        "-map", "[out]",
+        "-c:a", "aac", "-b:a", "160k",
+        out_audio
+    ])
 
 
 def build_video(image_paths, audio_path, ass_path, out_mp4):
@@ -149,13 +281,16 @@ def build_video(image_paths, audio_path, ass_path, out_mp4):
         clip = f"clip_{i}.mp4"
         clip_paths.append(clip)
         if i % 2 == 0:
-            zp = f"zoompan=z='min(zoom+0.0008,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30"
+            zp = f"zoompan=z='min(zoom+0.0010,1.18)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30"
         else:
-            zp = f"zoompan=z='if(lte(zoom,1.0),1.15,max(1.001,zoom-0.0008))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30"
+            zp = f"zoompan=z='if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0010))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30"
+
+        # Crop bottom 8% first to remove the pollinations.ai watermark
+        vf = f"crop=iw:ih*0.92:0:0,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},{zp},vignette=PI/5"
 
         cmd = [
             "ffmpeg", "-y", "-loop", "1", "-i", img,
-            "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},{zp}",
+            "-vf", vf,
             "-t", f"{per_scene:.2f}",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", clip
         ]
@@ -174,13 +309,17 @@ def build_video(image_paths, audio_path, ass_path, out_mp4):
         "ffmpeg", "-y", "-i", "raw_video.mp4", "-i", audio_path,
         "-vf", f"ass={ass_path}",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        "-c:a", "aac", "-b:a", "128k",
+        "-c:a", "aac", "-b:a", "160k",
         "-shortest", out_mp4
     ])
 
 
 def make_thumbnail(bg_path, title, out_path):
-    img = Image.open(bg_path).convert("RGB").resize((W, H))
+    raw = Image.open(bg_path).convert("RGB")
+    # Crop bottom 8% to remove watermark from thumbnail too
+    raw = raw.crop((0, 0, raw.width, int(raw.height * 0.92)))
+    img = raw.resize((W, H))
+
     draw = ImageDraw.Draw(img)
     font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     font = ImageFont.truetype(font_path, 96)
@@ -237,8 +376,9 @@ def main():
             time.sleep(50)
 
     asyncio.run(make_voiceover(story["narration"], "voice.mp3"))
-    build_yellow_word_ass("voice.mp3", "subs.ass")
-    build_video(img_paths, "voice.mp3", "subs.ass", "final_short.mp4")
+    word_events = build_yellow_word_ass("voice.mp3", "subs.ass")
+    build_mixed_audio("voice.mp3", word_events, "mixed_audio.m4a")
+    build_video(img_paths, "mixed_audio.m4a", "subs.ass", "final_short.mp4")
     make_thumbnail(img_paths[0], story["title"], "thumbnail.jpg")
     send_telegram("final_short.mp4", "thumbnail.jpg", story["title"], story["caption"])
     print("Done! Sent to Telegram.")
@@ -246,5 +386,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-                                     
+            
