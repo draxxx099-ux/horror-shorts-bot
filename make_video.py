@@ -14,37 +14,57 @@ GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
-# Natural narrator options:
-#   "en-US-AndrewNeural"  (warm, confident US male)
-#   "en-GB-RyanNeural"    (natural UK male)
-#   "en-US-BrianNeural"   (casual, approachable US male)
+MODE = os.environ.get("VIDEO_MODE", "english")
 MODEL = "gemini-3.5-flash-lite"
-VOICE = "en-US-AndrewNeural"
+VOICE = "hi-IN-MadhurNeural" if MODE == "hindi" else "en-US-AndrewNeural"
 W, H = 1080, 1920
 
 
 def generate_story():
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
-    prompt = """
-Write a chilling 40-50 second short-form horror story in the "strange town rule" style (like glowing footprints, midnight curfew, weird warnings, and a sudden cliffhanger twist).
+
+    if MODE == "hindi":
+        prompt = """
+Write a chilling 45-60 second short-form horror story in conversational Hinglish (Roman script, like Indian horror Reels) based on Indian mythology, Garuda Purana, Jinn, Yakshini, or forbidden rural folklore rituals.
+Start with an instant creepy hook in sentence 1 and end with a sharp twist.
 
 Make sure the 4 image prompts match the story IN EXACT ORDER:
-- Scene 1 = opening hook (first 25% of the narration)
-- Scene 2 = building tension / the warning or strange sound (25-50%)
-- Scene 3 = the creepy detail or reveal (50-75%)
-- Scene 4 = the final twist / cliffhanger (75-100%)
+- Scene 1 = opening hook (first 25%)
+- Scene 2 = warning or strange rule (25-50%)
+- Scene 3 = creepy reveal (50-75%)
+- Scene 4 = final twist (75-100%)
 
-Return ONLY valid JSON with no markdown fences, matching this exact schema:
+Every scene prompt MUST be in English and use this exact visual style:
+"flat 2D dark minimalist vector illustration, bold clean lines, deep shadows, glowing cyan or red accent lighting, vertical 9:16, no text"
+
+Return ONLY valid JSON with no markdown fences:
+{
+  "title": "Short punchy thumbnail title (3-5 words, ALL CAPS, Hinglish)",
+  "caption": "2-line engaging Reels/Shorts caption in Hinglish + 5 hashtags",
+  "narration": "Full spoken story script in natural Hinglish (110-140 words, short punchy sentences, creepy twist ending).",
+  "scenes": ["scene 1 prompt", "scene 2 prompt", "scene 3 prompt", "scene 4 prompt"]
+}
+""".strip()
+    else:
+        prompt = """
+Write a chilling 45-60 second short-form horror story about a universal forbidden ritual, mirror rule, or 13-night challenge.
+Start with an instant creepy hook in sentence 1 and end with a sharp twist.
+
+Make sure the 4 image prompts match the story IN EXACT ORDER:
+- Scene 1 = opening hook (first 25%)
+- Scene 2 = the warning or rule being broken (25-50%)
+- Scene 3 = the creepy detail or reveal (50-75%)
+- Scene 4 = the final twist (75-100%)
+
+Every scene prompt MUST use this exact visual style:
+"flat 2D dark minimalist vector illustration, bold clean lines, deep shadows, glowing red or cyan accent lighting, vertical 9:16, no text"
+
+Return ONLY valid JSON with no markdown fences:
 {
   "title": "Short punchy thumbnail title (3-5 words, ALL CAPS)",
   "caption": "2-line engaging YouTube Shorts/Reels caption + 5 hashtags",
-  "narration": "Full spoken story script (100-125 words, punchy short sentences, instant hook in sentence 1, creepy twist ending).",
-  "scenes": [
-    "Detailed dark moody horror illustration prompt for scene 1 (vertical 9:16, no text, cinematic lighting)",
-    "Detailed dark moody horror illustration prompt for scene 2 (vertical 9:16, no text, cinematic lighting)",
-    "Detailed dark moody horror illustration prompt for scene 3 (vertical 9:16, no text, cinematic lighting)",
-    "Detailed dark moody horror illustration prompt for scene 4 (vertical 9:16, no text, cinematic lighting)"
-  ]
+  "narration": "Full spoken story script (110-135 words, punchy short sentences, instant hook, creepy twist ending).",
+  "scenes": ["scene 1 prompt", "scene 2 prompt", "scene 3 prompt", "scene 4 prompt"]
 }
 """.strip()
 
@@ -161,39 +181,35 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def synthesize_sfx(sfx_type, out_path):
     if sfx_type == "tap":
-        # Triple sharp glass/wood tap
         expr = (
             "0.75*sin(2*PI*420*t)*exp(-42*t)"
             "+0.65*gt(t,0.19)*sin(2*PI*460*(t-0.19))*exp(-45*(t-0.19))"
             "+0.80*gt(t,0.38)*sin(2*PI*400*(t-0.38))*exp(-40*(t-0.38))"
         )
-        af = "lowpass=f=1800,volume=0.85"
+        af = "lowpass=f=1800,volume=0.9"
         dur = 0.7
     elif sfx_type == "scratch":
-        # Filtered scraping noise burst
         subprocess.check_call([
             "ffmpeg", "-y", "-f", "lavfi",
-            "-i", "anoisesrc=color=pink:amplitude=0.55:duration=0.65",
-            "-af", "bandpass=f=1400:width_type=h:w=900,tremolo=f=9:d=0.8,afade=t=in:d=0.05,afade=t=out:st=0.45:d=0.2,volume=0.75",
+            "-i", "anoisesrc=color=pink:amplitude=0.6:duration=0.65",
+            "-af", "bandpass=f=1400:width_type=h:w=900,tremolo=f=9:d=0.8,afade=t=in:d=0.05,afade=t=out:st=0.45:d=0.2,volume=0.9",
             "-ar", "44100", "-ac", "2", out_path
         ])
         return
     elif sfx_type == "footstep":
-        # Two muffled heavy steps
         expr = (
-            "0.7*sin(2*PI*95*t)*exp(-22*t)"
-            "+0.65*gt(t,0.45)*sin(2*PI*88*(t-0.45))*exp(-22*(t-0.45))"
+            "0.75*sin(2*PI*95*t)*exp(-22*t)"
+            "+0.7*gt(t,0.45)*sin(2*PI*88*(t-0.45))*exp(-22*(t-0.45))"
         )
-        af = "lowpass=f=450,volume=0.85"
+        af = "lowpass=f=450,volume=0.9"
         dur = 0.85
     elif sfx_type == "creak":
-        # Slow eerie door creak
-        expr = "0.45*sin(2*PI*(180+70*sin(2*PI*2.2*t))*t)*sin(PI*t/0.9)"
-        af = "bandpass=f=520:width_type=h:w=400,volume=0.55"
+        expr = "0.5*sin(2*PI*(180+70*sin(2*PI*2.2*t))*t)*sin(PI*t/0.9)"
+        af = "bandpass=f=520:width_type=h:w=400,volume=0.7"
         dur = 0.9
-    else:  # boom / slam
-        expr = "0.9*sin(2*PI*65*t)*exp(-7*t)"
-        af = "lowpass=f=220,volume=0.9"
+    else:
+        expr = "0.95*sin(2*PI*65*t)*exp(-7*t)"
+        af = "lowpass=f=220,volume=0.95"
         dur = 0.9
 
     subprocess.check_call([
@@ -207,22 +223,21 @@ def synthesize_sfx(sfx_type, out_path):
 def build_mixed_audio(voice_path, word_events, out_audio):
     total_dur = get_audio_duration(voice_path)
 
-    # 1. Subtle dark ambient drone
     drone_path = "drone.wav"
     drone_expr = "0.08*sin(2*PI*55*t)+0.05*sin(2*PI*82.4*t)+0.03*sin(2*PI*110*t)+0.02*sin(2*PI*58*t)"
     subprocess.check_call([
         "ffmpeg", "-y", "-f", "lavfi",
         "-i", f"aevalsrc={drone_expr}:s=44100:d={total_dur:.2f}",
-        "-af", f"lowpass=f=260,afade=t=in:d=1.2,afade=t=out:st={max(total_dur - 1.5, 0):.2f}:d=1.5,volume=0.55",
+        "-af", f"lowpass=f=260,afade=t=in:d=1.2,afade=t=out:st={max(total_dur - 1.5, 0):.2f}:d=1.5,volume=0.45",
         "-ar", "44100", "-ac", "2", drone_path
     ])
 
-    # 2. Match horror trigger words to SFX
     keyword_map = {
         "tap": "tap", "taps": "tap", "tapped": "tap", "tapping": "tap",
         "knock": "tap", "knocks": "tap", "knocked": "tap", "knocking": "tap",
+        "dastak": "tap", "khatkhat": "tap", "khatkhataya": "tap",
         "scratch": "scratch", "scratches": "scratch", "scratched": "scratch", "scratching": "scratch",
-        "footstep": "footstep", "footsteps": "footstep", "steps": "footstep",
+        "footstep": "footstep", "footsteps": "footstep", "steps": "footstep", "kadam": "footstep",
         "creak": "creak", "creaks": "creak", "creaked": "creak", "creaking": "creak",
         "slam": "boom", "slammed": "boom", "bang": "boom", "banged": "boom", "boom": "boom",
     }
@@ -241,7 +256,7 @@ def build_mixed_audio(voice_path, word_events, out_audio):
 
     sfx_files = {}
     inputs = ["-i", voice_path, "-i", drone_path]
-    filter_parts = ["[0:a]volume=1.0[v]", "[1:a]volume=0.6[d]"]
+    filter_parts = ["[0:a]volume=1.0[v]", "[1:a]volume=0.5[d]"]
     mix_labels = ["[v]", "[d]"]
 
     for idx, (sfx_type, ts) in enumerate(triggers):
@@ -254,7 +269,7 @@ def build_mixed_audio(voice_path, word_events, out_audio):
         input_idx = idx + 2
         delay_ms = int(ts * 1000)
         label = f"s{idx}"
-        filter_parts.append(f"[{input_idx}:a]adelay={delay_ms}|{delay_ms},volume=0.75[{label}]")
+        filter_parts.append(f"[{input_idx}:a]adelay={delay_ms}|{delay_ms},volume=1.1[{label}]")
         mix_labels.append(f"[{label}]")
 
     n_inputs = len(mix_labels)
@@ -272,7 +287,7 @@ def build_mixed_audio(voice_path, word_events, out_audio):
 
 
 def build_video(image_paths, audio_path, ass_path, out_mp4):
-    total_dur = get_audio_duration(audio_path)
+    total_dur = get_audio_duration(audio_path) + 0.5
     per_scene = total_dur / len(image_paths)
     frames = int(per_scene * 30) + 1
     clip_paths = []
@@ -285,16 +300,14 @@ def build_video(image_paths, audio_path, ass_path, out_mp4):
         else:
             zp = f"zoompan=z='if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0010))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30"
 
-        # Crop bottom 8% first to remove the pollinations.ai watermark
         vf = f"crop=iw:ih*0.92:0:0,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},{zp},vignette=PI/5"
 
-        cmd = [
+        subprocess.check_call([
             "ffmpeg", "-y", "-loop", "1", "-i", img,
             "-vf", vf,
             "-t", f"{per_scene:.2f}",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", clip
-        ]
-        subprocess.check_call(cmd)
+        ])
 
     with open("clips.txt", "w") as f:
         for c in clip_paths:
@@ -308,15 +321,15 @@ def build_video(image_paths, audio_path, ass_path, out_mp4):
     subprocess.check_call([
         "ffmpeg", "-y", "-i", "raw_video.mp4", "-i", audio_path,
         "-vf", f"ass={ass_path}",
+        "-t", f"{total_dur:.2f}",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
         "-c:a", "aac", "-b:a", "160k",
-        "-shortest", out_mp4
+        out_mp4
     ])
 
 
 def make_thumbnail(bg_path, title, out_path):
     raw = Image.open(bg_path).convert("RGB")
-    # Crop bottom 8% to remove watermark from thumbnail too
     raw = raw.crop((0, 0, raw.width, int(raw.height * 0.92)))
     img = raw.resize((W, H))
 
@@ -352,18 +365,19 @@ def send_telegram(video_path, thumb_path, title, caption):
     with open(video_path, "rb") as vf:
         requests.post(f"{base}/sendVideo", data={
             "chat_id": TELEGRAM_CHAT_ID,
-            "caption": f"{title}\n\n{caption}"
+            "caption": f"[{MODE.upper()}] {title}\n\n{caption}"
         }, files={"video": vf}, timeout=120).raise_for_status()
 
     with open(thumb_path, "rb") as tf:
         requests.post(f"{base}/sendPhoto", data={
             "chat_id": TELEGRAM_CHAT_ID,
-            "caption": "Thumbnail"
+            "caption": f"Thumbnail ({MODE})"
         }, files={"photo": tf}, timeout=60).raise_for_status()
 
 
 def main():
     story = generate_story()
+    print("Mode:", MODE)
     print("Generated:", story["title"])
 
     img_paths = []
@@ -386,4 +400,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-            
+    
