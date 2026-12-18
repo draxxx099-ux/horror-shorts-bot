@@ -228,5 +228,23 @@ def main():
     print("Generated:", story["title"])
 
     img_paths = []
-    for i, scene_prompt in enumerate(story["scenes"][:
+    for i, scene_prompt in enumerate(story["scenes"][:4]):
+        path = f"scene_{i}.jpg"
+        print(f"Fetching image {i + 1}/4...")
+        download_image(scene_prompt, path, i)
+        img_paths.append(path)
+        if i < len(story["scenes"]) - 1:
+            time.sleep(50)
+
+    asyncio.run(make_voiceover(story["narration"], "voice.mp3"))
+    build_yellow_word_ass("voice.mp3", "subs.ass")
+    build_video(img_paths, "voice.mp3", "subs.ass", "final_short.mp4")
+    make_thumbnail(img_paths[0], story["title"], "thumbnail.jpg")
+    send_telegram("final_short.mp4", "thumbnail.jpg", story["title"], story["caption"])
+    print("Done! Sent to Telegram.")
+
+
+if __name__ == "__main__":
+    main()
+
                                      
