@@ -41,16 +41,16 @@ Return ONLY valid JSON with no markdown fences, matching this exact schema:
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
+
     for attempt in range(3):
-    r = requests.post(url, json=payload, timeout=60)
-    if r.status_code == 503 and attempt < 2:
-        print(f"Gemini 503 busy, retrying in 15s (attempt {attempt + 1}/3)...")
-        time.sleep(15)
-        continue
-    r.raise_for_status()
-    text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
-            
+        r = requests.post(url, json=payload, timeout=60)
+        if r.status_code == 503 and attempt < 2:
+            print(f"Gemini 503 busy, retrying in 15s (attempt {attempt + 1}/3)...")
+            time.sleep(15)
+            continue
+        r.raise_for_status()
+        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        return json.loads(text)
 
 
 def download_image(prompt, out_path):
@@ -206,11 +206,11 @@ def main():
     img_paths = []
     for i, scene_prompt in enumerate(story["scenes"][:4]):
         path = f"scene_{i}.jpg"
-        print(f"Fetching image {i+1}/4...")
+        print(f"Fetching image {i + 1}/4...")
         download_image(scene_prompt, path)
         img_paths.append(path)
         if i < len(story["scenes"]) - 1:
-            time.sleep(50)  # Respect Pollinations free rate limit
+            time.sleep(50)
 
     asyncio.run(make_voiceover(story["narration"], "voice.mp3"))
     build_yellow_word_ass("voice.mp3", "subs.ass")
@@ -222,4 +222,4 @@ def main():
 
 if __name__ == "__main__":
     main()
-  
+    
