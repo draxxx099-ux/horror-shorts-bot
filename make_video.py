@@ -34,8 +34,8 @@ Make sure the 4 image prompts match the story IN EXACT ORDER:
 - Scene 3 = creepy reveal (50-75%)
 - Scene 4 = final twist (75-100%)
 
-Every scene prompt MUST be in English, describe concrete characters/objects/settings, and use this exact visual style:
-"dark eerie 2D animated horror illustration, detailed characters and environment, dramatic shadows, glowing cyan or red accent lighting, graphic novel art style, vertical 9:16, no text, no watermark"
+Every scene prompt MUST be in English, describe concrete Indian characters, objects, and exact locations (bedroom, terrace/rooftop, window, courtyard, corridor, stairs, etc. — do NOT use foggy forests or trees unless the story is literally in a forest), and end with this exact style:
+"dark eerie 2D animated horror illustration, detailed characters and exact indoor or rooftop setting, warm dim lamp or moonlight shadows, graphic novel art style, vertical 9:16, no text, no watermark, no foggy forest"
 
 Return ONLY valid JSON with no markdown fences:
 {
@@ -56,8 +56,8 @@ Make sure the 4 image prompts match the story IN EXACT ORDER:
 - Scene 3 = the creepy detail or reveal (50-75%)
 - Scene 4 = the final twist (75-100%)
 
-Every scene prompt MUST describe concrete characters/objects/settings and use this exact visual style:
-"dark eerie 2D animated horror illustration, detailed characters and environment, dramatic shadows, glowing red or cyan accent lighting, graphic novel art style, vertical 9:16, no text, no watermark"
+Every scene prompt MUST describe concrete characters, objects, and exact settings (do NOT use foggy forests unless the story is literally in a forest) and end with this exact style:
+"dark eerie 2D animated horror illustration, detailed characters and exact setting, dramatic dim lamp or moonlight shadows, graphic novel art style, vertical 9:16, no text, no watermark, no foggy forest"
 
 Return ONLY valid JSON with no markdown fences:
 {
@@ -231,41 +231,61 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     word_events = []
 
     if MODE == "hindi":
+        # Collect Whisper's real word timestamps (preserves dramatic pauses!)
         whisper_times = []
         for seg in segments:
             if not seg.words:
                 continue
             for w in seg.words:
-                whisper_times.append((float(w.start), float(w.end)))
-
-        audio_dur = get_audio_duration(audio_path)
-        if whisper_times:
-            speech_start = max(0.0, whisper_times[0][0])
-            speech_end = min(audio_dur, max(whisper_times[-1][1], speech_start + 1.0))
-        else:
-            speech_start = 0.0
-            speech_end = audio_dur
+                st, en = float(w.start), float(w.end)
+                if en <= st:
+                    en = st + 0.08
+                whisper_times.append((st, en))
 
         script_words = [w.strip() for w in narration_text.split() if w.strip()]
-        weights = [max(len(re.sub(r"[।,.?!\"'—\-:;]", "", w)), 1) for w in script_words]
-        total_weight = sum(weights) or 1
-        span = max(speech_end - speech_start, 0.5)
+        n_script = len(script_words)
+        n_whisper = len(whisper_times)
 
-        cur = speech_start
-        for w, wt in zip(script_words, weights):
-            dur = span * (wt / total_weight)
-            w_start = cur
-            w_end = max(cur + dur, w_start + 0.08)
-            cur += dur
+        if n_whisper > 0 and n_script > 0:
+            # Map each exact Devanagari script word to the real Whisper timestamp
+            # so pauses in Charon's voice keep subtitles in sync.
+            print(f"Aligning {n_script} Devanagari words to {n_whisper} Whisper timestamps...")
+            # Group script word indices by their mapped Whisper word index
+            buckets = {}
+            for i in range(n_script):
+                j = min(int(i * n_whisper / n_script), n_whisper - 1)
+                buckets.setdefault(j, []).append(i)
 
-            display_word = w.replace("{", "").replace("}", "")
-            start_str = format_ass_time(w_start)
-            end_str = format_ass_time(w_end)
-            lines.append(f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{display_word}\n")
+            for j in sorted(buckets.keys()):
+                w_st, w_en = whisper_times[j]
+                idxs = buckets[j]
+                if len(idxs) == 1:
+                    span_times = [(w_st, w_en)]
+                else:
+                    sub_dur = max(w_en - w_st, 0.08 * len(idxs)) / len(idxs)
+                    span_times = [(w_st + k * sub_dur, w_st + (k + 1) * sub_dur) for k in range(len(idxs))]
 
-            clean_hi = re.sub(r"[।,.?!\"'—\-:;]", "", w).lower()
-            if clean_hi:
-                word_events.append((clean_hi, w_start))
+                for i, (t_st, t_en) in zip(idxs, span_times):
+                    raw_w = script_words[i]
+                    display_word = raw_w.replace("{", "").replace("}", "")
+                    lines.append(
+                        f"Dialogue: 0,{format_ass_time(t_st)},{format_ass_time(max(t_en, t_st + 0.08))},Default,,0,0,0,,{display_word}\n"
+                    )
+                    clean_hi = re.sub(r"[।,.?!\"'—\-:;]", "", raw_w).lower()
+                    if clean_hi:
+                        word_events.append((clean_hi, t_st))
+        else:
+            # Fallback if Whisper returns no words
+            audio_dur = get_audio_duration(audio_path)
+            per_w = audio_dur / max(n_script, 1)
+            for i, raw_w in enumerate(script_words):
+                t_st = i * per_w
+                t_en = max((i + 1) * per_w, t_st + 0.08)
+                display_word = raw_w.replace("{", "").replace("}", "")
+                lines.append(f"Dialogue: 0,{format_ass_time(t_st)},{format_ass_time(t_en)},Default,,0,0,0,,{display_word}\n")
+                clean_hi = re.sub(r"[।,.?!\"'—\-:;]", "", raw_w).lower()
+                if clean_hi:
+                    word_events.append((clean_hi, t_st))
     else:
         for seg in segments:
             if not seg.words:
