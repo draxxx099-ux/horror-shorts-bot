@@ -2,11 +2,10 @@ import os
 import json
 import time
 import re
+import base64
 import urllib.parse
 import subprocess
-import asyncio
 import requests
-import edge_tts
 from faster_whisper import WhisperModel
 from PIL import Image, ImageDraw, ImageFont
 
@@ -16,7 +15,8 @@ TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 
 MODE = os.environ.get("VIDEO_MODE", "english")
 MODEL = "gemini-3.5-flash-lite"
-VOICE = "hi-IN-MadhurNeural" if MODE == "hindi" else "en-US-AndrewNeural"
+TTS_MODEL = "gemini-3.1-flash-tts-preview"
+TTS_VOICE = "Charon"
 W, H = 1080, 1920
 
 
@@ -25,7 +25,7 @@ def generate_story():
 
     if MODE == "hindi":
         prompt = """
-Write a chilling 45-60 second short-form horror story in conversational Hinglish (Roman script, like Indian horror Reels) based on Indian mythology, Garuda Purana, Jinn, Yakshini, or forbidden rural folklore rituals.
+Write a chilling 45-55 second short-form horror story in natural spoken Hindi written strictly in DEVANAGARI script (like Indian horror Reels/Shorts) based on Indian mythology, Garuda Purana, Jinn, Yakshini, or forbidden rural folklore rituals.
 Start with an instant creepy hook in sentence 1 and end with a sharp twist.
 
 Make sure the 4 image prompts match the story IN EXACT ORDER:
@@ -34,20 +34,20 @@ Make sure the 4 image prompts match the story IN EXACT ORDER:
 - Scene 3 = creepy reveal (50-75%)
 - Scene 4 = final twist (75-100%)
 
-Every scene prompt MUST be in English and use this exact visual style:
-"flat 2D dark minimalist vector illustration, bold clean lines, deep shadows, glowing cyan or red accent lighting, vertical 9:16, no text"
+Every scene prompt MUST be in English, describe concrete characters/objects/settings, and use this exact visual style:
+"dark eerie 2D animated horror illustration, detailed characters and environment, dramatic shadows, glowing cyan or red accent lighting, graphic novel art style, vertical 9:16, no text, no watermark"
 
 Return ONLY valid JSON with no markdown fences:
 {
-  "title": "Short punchy thumbnail title (3-5 words, ALL CAPS, Hinglish)",
+  "title": "Short punchy thumbnail title (2-4 words in Hindi Devanagari)",
   "caption": "2-line engaging Reels/Shorts caption in Hinglish + 5 hashtags",
-  "narration": "Full spoken story script in natural Hinglish (110-140 words, short punchy sentences, creepy twist ending).",
+  "narration": "Full spoken story script strictly in Devanagari Hindi (95-120 words, short punchy sentences, creepy twist ending).",
   "scenes": ["scene 1 prompt", "scene 2 prompt", "scene 3 prompt", "scene 4 prompt"]
 }
 """.strip()
     else:
         prompt = """
-Write a chilling 45-60 second short-form horror story about a universal forbidden ritual, mirror rule, or 13-night challenge.
+Write a chilling 45-55 second short-form horror story about a universal forbidden ritual, mirror rule, or 13-night challenge.
 Start with an instant creepy hook in sentence 1 and end with a sharp twist.
 
 Make sure the 4 image prompts match the story IN EXACT ORDER:
@@ -56,14 +56,14 @@ Make sure the 4 image prompts match the story IN EXACT ORDER:
 - Scene 3 = the creepy detail or reveal (50-75%)
 - Scene 4 = the final twist (75-100%)
 
-Every scene prompt MUST use this exact visual style:
-"flat 2D dark minimalist vector illustration, bold clean lines, deep shadows, glowing red or cyan accent lighting, vertical 9:16, no text"
+Every scene prompt MUST describe concrete characters/objects/settings and use this exact visual style:
+"dark eerie 2D animated horror illustration, detailed characters and environment, dramatic shadows, glowing red or cyan accent lighting, graphic novel art style, vertical 9:16, no text, no watermark"
 
 Return ONLY valid JSON with no markdown fences:
 {
   "title": "Short punchy thumbnail title (3-5 words, ALL CAPS)",
   "caption": "2-line engaging YouTube Shorts/Reels caption + 5 hashtags",
-  "narration": "Full spoken story script (110-135 words, punchy short sentences, instant hook, creepy twist ending).",
+  "narration": "Full spoken story script (100-125 words, punchy short sentences, instant hook, creepy twist ending).",
   "scenes": ["scene 1 prompt", "scene 2 prompt", "scene 3 prompt", "scene 4 prompt"]
 }
 """.strip()
@@ -117,9 +117,56 @@ def download_image(prompt, out_path, index=0):
     make_fallback_bg(out_path, index)
 
 
-async def make_voiceover(text, out_path):
-    communicate = edge_tts.Communicate(text, VOICE, rate="-2%", pitch="-2Hz")
-    await communicate.save(out_path)
+def make_voiceover(text, out_path):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{TTS_MODEL}:generateContent?key={GEMINI_API_KEY}"
+
+    if MODE == "hindi":
+        direction = (
+            "Read the following Hindi horror story like a chilling, low-voiced late-night "
+            "storyteller. Speak naturally in a native Indian Hindi accent, with tense pauses "
+            "and eerie suspense. Read ONLY the story text:\n\n"
+        )
+    else:
+        direction = (
+            "Read the following horror story like a chilling, low-voiced late-night "
+            "narrator. Slow, deliberate pacing with tense pauses and eerie suspense. "
+            "Read ONLY the story text:\n\n"
+        )
+
+    payload = {
+        "contents": [{"parts": [{"text": direction + text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": TTS_VOICE
+                    }
+                }
+            }
+        }
+    }
+
+    for attempt in range(3):
+        r = requests.post(url, json=payload, timeout=120)
+        if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+            print(f"Gemini TTS {r.status_code} busy, retrying in 15s (attempt {attempt + 1}/3)...")
+            time.sleep(15)
+            continue
+        r.raise_for_status()
+        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+        raw_pcm = base64.b64decode(part["data"])
+
+        with open("voice_raw.pcm", "wb") as f:
+            f.write(raw_pcm)
+
+        subprocess.check_call([
+            "ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1",
+            "-i", "voice_raw.pcm",
+            "-c:a", "libmp3lame", "-q:a", "2",
+            out_path
+        ])
+        return
 
 
 def get_audio_duration(path):
@@ -140,7 +187,10 @@ def format_ass_time(sec):
 
 def build_yellow_word_ass(audio_path, ass_path):
     model = WhisperModel("base", device="cpu", compute_type="int8")
-    segments, _ = model.transcribe(audio_path, word_timestamps=True)
+    lang = "hi" if MODE == "hindi" else "en"
+    segments, _ = model.transcribe(audio_path, word_timestamps=True, language=lang)
+
+    font_name = "Noto Sans Devanagari" if MODE == "hindi" else "DejaVu Sans"
 
     header = f"""[Script Info]
 ScriptType: v4.00+
@@ -149,7 +199,7 @@ PlayResY: {H}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,84,&H0000FFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,3,5,40,40,0,1
+Style: Default,{font_name},84,&H0000FFFF,&H0000FFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,3,5,40,40,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -162,16 +212,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             continue
         for w in seg.words:
             raw_word = w.word.strip()
-            display_word = raw_word.upper().replace("{", "").replace("}", "")
+            display_word = (raw_word if MODE == "hindi" else raw_word.upper()).replace("{", "").replace("}", "")
             if not display_word:
                 continue
             start = format_ass_time(w.start)
             end = format_ass_time(max(w.end, w.start + 0.08))
             lines.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{display_word}\n")
 
-            clean = re.sub(r"[^a-z]", "", raw_word.lower())
-            if clean:
-                word_events.append((clean, float(w.start)))
+            if MODE == "hindi":
+                word_events.append((raw_word.lower(), float(w.start)))
+            else:
+                clean = re.sub(r"[^a-z]", "", raw_word.lower())
+                if clean:
+                    word_events.append((clean, float(w.start)))
 
     with open(ass_path, "w", encoding="utf-8") as f:
         f.writelines(lines)
@@ -236,11 +289,15 @@ def build_mixed_audio(voice_path, word_events, out_audio):
     keyword_map = {
         "tap": "tap", "taps": "tap", "tapped": "tap", "tapping": "tap",
         "knock": "tap", "knocks": "tap", "knocked": "tap", "knocking": "tap",
-        "dastak": "tap", "khatkhat": "tap", "khatkhataya": "tap",
+        "दस्तक": "tap", "खटखटाया": "tap", "खटखटाने": "tap", "खटखट": "tap",
         "scratch": "scratch", "scratches": "scratch", "scratched": "scratch", "scratching": "scratch",
-        "footstep": "footstep", "footsteps": "footstep", "steps": "footstep", "kadam": "footstep",
+        "खरोंच": "scratch",
+        "footstep": "footstep", "footsteps": "footstep", "steps": "footstep",
+        "कदम": "footstep", "कदमों": "footstep",
         "creak": "creak", "creaks": "creak", "creaked": "creak", "creaking": "creak",
+        "चरमराई": "creak", "चरमराने": "creak",
         "slam": "boom", "slammed": "boom", "bang": "boom", "banged": "boom", "boom": "boom",
+        "धमाका": "boom", "धड़ाम": "boom",
     }
 
     triggers = []
@@ -335,10 +392,13 @@ def make_thumbnail(bg_path, title, out_path):
     img = raw.resize((W, H))
 
     draw = ImageDraw.Draw(img)
-    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    deva_font = "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf"
+    latin_font = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    font_path = deva_font if (MODE == "hindi" and os.path.exists(deva_font)) else latin_font
     font = ImageFont.truetype(font_path, 96)
 
-    words = title.upper().split()
+    display_title = title if MODE == "hindi" else title.upper()
+    words = display_title.split()
     lines, cur = [], ""
     for w in words:
         test = (cur + " " + w).strip()
@@ -390,7 +450,7 @@ def main():
         if i < len(story["scenes"]) - 1:
             time.sleep(50)
 
-    asyncio.run(make_voiceover(story["narration"], "voice.mp3"))
+    make_voiceover(story["narration"], "voice.mp3")
     word_events = build_yellow_word_ass("voice.mp3", "subs.ass")
     build_mixed_audio("voice.mp3", word_events, "mixed_audio.m4a")
     build_video(img_paths, "mixed_audio.m4a", "subs.ass", "final_short.mp4")
