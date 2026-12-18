@@ -1,0 +1,30 @@
+name: Daily Horror Short
+
+on:
+  schedule:
+    - cron: "30 12 * * *"   # Runs daily at 6:00 PM IST
+  workflow_dispatch:        # Lets you trigger manually from GitHub app/browser
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Python packages
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Generate and send video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python make_video.py
+        
