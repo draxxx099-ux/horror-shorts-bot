@@ -87,16 +87,20 @@ Return ONLY valid JSON with no markdown fences:
 def make_fallback_bg(out_path, index):
     img = Image.new("RGB", (W, H), (8, 8, 16))
     draw = ImageDraw.Draw(img)
-    base = 10 + index * 4
+    base = 10 + index * 6
     for y in range(H):
-        shade = int(base + (y / H) * 28)
-        draw.line([(0, y), (W, y)], fill=(shade, shade // 2, shade + 12))
+        shade = int(base + (y / H) * 32)
+        draw.line([(0, y), (W, y)], fill=(shade, shade // 2, shade + 16))
     img.save(out_path, quality=90)
 
 
 def download_image(prompt, out_path, index=0):
     encoded = urllib.parse.quote(prompt)
-    url = f"https://image.pollinations.ai/prompt/{encoded}?width=768&height=1344&nologo=true"
+    seed = int(time.time()) + index * 137
+    url = (
+        f"https://image.pollinations.ai/prompt/{encoded}"
+        f"?width=768&height=1344&nologo=true&seed={seed}"
+    )
     for attempt in range(4):
         try:
             r = requests.get(url, timeout=120)
@@ -105,11 +109,19 @@ def download_image(prompt, out_path, index=0):
                 time.sleep(30)
                 continue
             r.raise_for_status()
+            if len(r.content) < 5000:
+                print(f"Image {index + 1} response too small ({len(r.content)} bytes), retrying...")
+                time.sleep(20)
+                continue
             with open(out_path, "wb") as f:
                 f.write(r.content)
+            # Validate it's a readable image
+            with Image.open(out_path) as check:
+                check.verify()
+            print(f"Image {index + 1} saved ({len(r.content)} bytes, seed={seed})")
             return
-        except requests.RequestException as e:
-            print(f"Image {index + 1} request error: {e}")
+        except Exception as e:
+            print(f"Image {index + 1} error: {e}")
             if attempt < 3:
                 time.sleep(30)
 
@@ -185,7 +197,7 @@ def format_ass_time(sec):
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def build_yellow_word_ass(audio_path, ass_path):
+def build_yellow_word_ass(audio_path, ass_path, narration_text):
     model = WhisperModel("base", device="cpu", compute_type="int8")
     lang = "hi" if MODE == "hindi" else "en"
     segments, _ = model.transcribe(audio_path, word_timestamps=True, language=lang)
@@ -207,21 +219,57 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     lines = [header]
     word_events = []
 
-    for seg in segments:
-        if not seg.words:
-            continue
-        for w in seg.words:
-            raw_word = w.word.strip()
-            display_word = (raw_word if MODE == "hindi" else raw_word.upper()).replace("{", "").replace("}", "")
-            if not display_word:
+    if MODE == "hindi":
+        # Use Whisper only to find actual speech start/end bounds;
+        # render the exact Devanagari script from Gemini so Urdu never appears.
+        whisper_times = []
+        for seg in segments:
+            if not seg.words:
                 continue
-            start = format_ass_time(w.start)
-            end = format_ass_time(max(w.end, w.start + 0.08))
-            lines.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{display_word}\n")
+            for w in seg.words:
+                whisper_times.append((float(w.start), float(w.end)))
 
-            if MODE == "hindi":
-                word_events.append((raw_word.lower(), float(w.start)))
-            else:
+        audio_dur = get_audio_duration(audio_path)
+        if whisper_times:
+            speech_start = max(0.0, whisper_times[0][0])
+            speech_end = min(audio_dur, max(whisper_times[-1][1], speech_start + 1.0))
+        else:
+            speech_start = 0.0
+            speech_end = audio_dur
+
+        script_words = [w.strip() for w in narration_text.split() if w.strip()]
+        weights = [max(len(re.sub(r"[।,.?!\"'—\-:;]", "", w)), 1) for w in script_words]
+        total_weight = sum(weights) or 1
+        span = max(speech_end - speech_start, 0.5)
+
+        cur = speech_start
+        for w, wt in zip(script_words, weights):
+            dur = span * (wt / total_weight)
+            w_start = cur
+            w_end = max(cur + dur, w_start + 0.08)
+            cur += dur
+
+            display_word = w.replace("{", "").replace("}", "")
+            start_str = format_ass_time(w_start)
+            end_str = format_ass_time(w_end)
+            lines.append(f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{display_word}\n")
+
+            clean_hi = re.sub(r"[।,.?!\"'—\-:;]", "", w).lower()
+            if clean_hi:
+                word_events.append((clean_hi, w_start))
+    else:
+        for seg in segments:
+            if not seg.words:
+                continue
+            for w in seg.words:
+                raw_word = w.word.strip()
+                display_word = raw_word.upper().replace("{", "").replace("}", "")
+                if not display_word:
+                    continue
+                start = format_ass_time(w.start)
+                end = format_ass_time(max(w.end, w.start + 0.08))
+                lines.append(f"Dialogue: 0,{start},{end},Default,,0,0,0,,{display_word}\n")
+
                 clean = re.sub(r"[^a-z]", "", raw_word.lower())
                 if clean:
                     word_events.append((clean, float(w.start)))
@@ -358,13 +406,19 @@ def build_video(image_paths, audio_path, ass_path, out_mp4):
         else:
             zp = f"zoompan=z='if(lte(zoom,1.0),1.18,max(1.001,zoom-0.0010))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={W}x{H}:fps=30"
 
-        vf = f"crop=iw:ih*0.92:0:0,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},{zp},vignette=PI/5"
+        vf = (
+            f"crop=iw:ih*0.92:0:0,scale={W}:{H}:force_original_aspect_ratio=increase,"
+            f"crop={W}:{H},setsar=1,{zp},vignette=PI/5,format=yuv420p"
+        )
 
+        print(f"Building {clip} from {img} ({per_scene:.2f}s)...")
         subprocess.check_call([
             "ffmpeg", "-y", "-loop", "1", "-i", img,
             "-vf", vf,
             "-t", f"{per_scene:.2f}",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", clip
+            "-r", "30",
+            "-video_track_timescale", "15360",
+            "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-an", clip
         ])
 
     with open("clips.txt", "w") as f:
@@ -451,7 +505,7 @@ def main():
             time.sleep(50)
 
     make_voiceover(story["narration"], "voice.mp3")
-    word_events = build_yellow_word_ass("voice.mp3", "subs.ass")
+    word_events = build_yellow_word_ass("voice.mp3", "subs.ass", story["narration"])
     build_mixed_audio("voice.mp3", word_events, "mixed_audio.m4a")
     build_video(img_paths, "mixed_audio.m4a", "subs.ass", "final_short.mp4")
     make_thumbnail(img_paths[0], story["title"], "thumbnail.jpg")
