@@ -40,6 +40,8 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VIDEO_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '30 12 * * *' && 'hindi' || 'english') }}
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          
         run: python make_video.py
 
       - name: Upload to YouTube Shorts
