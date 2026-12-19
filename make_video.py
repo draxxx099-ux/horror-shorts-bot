@@ -69,7 +69,41 @@ def save_history(title, narration, theme=""):
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(data[-60:], f, ensure_ascii=False, indent=2)
 
+YT_API_KEY = os.environ.get("YT_API_KEY", "")
 
+def refresh_yt_stats():
+    if not YT_API_KEY or not os.path.exists(HISTORY_FILE):
+        return []
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return []
+
+    ids = [h["video_id"] for h in data if h.get("mode") == MODE and h.get("video_id")]
+    if not ids:
+        return data
+
+    try:
+        for i in range(0, len(ids), 50):
+            batch = ",".join(ids[i:i + 50])
+            url = f"https://www.googleapis.com/youtube/v3/videos?part=statistics&id={batch}&key={YT_API_KEY}"
+            r = requests.get(url, timeout=20)
+            r.raise_for_status()
+            for item in r.json().get("items", []):
+                stats = item.get("statistics", {})
+                vid = item["id"]
+                for h in data:
+                    if h.get("video_id") == vid:
+                        h["views"] = int(stats.get("viewCount", 0))
+                        h["likes"] = int(stats.get("likeCount", 0))
+        with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"Stats refresh skipped: {e}")
+
+    return data
+    
 def score_story(story):
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
     check_prompt = (
@@ -155,6 +189,15 @@ Return ONLY valid JSON with no markdown fences:
     if recent:
         avoid = "\n".join(f"- {h['title']} ({h['hook']})" for h in recent)
         prompt += f"\n\nDo NOT repeat these recent stories, hooks, or settings:\n{avoid}"
+    scored = [h for h in recent if "views" in h]
+    if len(scored) >= 4:
+        ranked = sorted(scored, key=lambda x: x.get("views", 0), reverse=True)
+        top = "\n".join(f"- {h['title']} ({h.get('views', 0)} views, theme: {h.get('theme', '')})" for h in ranked[:3])
+        low = "\n".join(f"- {h['title']} ({h.get('views', 0)} views, theme: {h.get('theme', '')})" for h in ranked[-3:])
+        prompt += (
+            f"\n\nAudience performance data (lean toward the pacing, tone, and hooks of the winners, avoid what flopped):\n"
+            f"TOP PERFORMERS:\n{top}\nLOW PERFORMERS:\n{low}"
+        )
         
         
     payload = {
@@ -612,6 +655,7 @@ def send_telegram(video_path, thumb_path, title, caption):
 
 
 def main():
+    refresh_yt_stats()
     story = None
     for attempt in range(2):
         candidate = generate_story()
