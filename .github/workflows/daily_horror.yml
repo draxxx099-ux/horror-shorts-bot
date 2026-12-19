@@ -18,6 +18,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      
     steps:
       - uses: actions/checkout@v4
 
@@ -75,5 +78,15 @@ jobs:
               --tags "shorts,horror,scary stories,folklore,creepy" \
               --lang en \
               --privacy public
+          fi
+      - name: Save story memory
+        if: always()
+        run: |
+          if [ -f history.json ]; then
+            git config user.name "horror-shorts-bot"
+            git config user.email "bot@users.noreply.github.com"
+            git add history.json
+            git diff --cached --quiet || git commit -m "Update story memory"
+            git push
           fi
           
