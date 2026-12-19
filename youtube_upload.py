@@ -1,5 +1,6 @@
 import argparse
 import os
+import json
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -58,7 +59,17 @@ if __name__ == "__main__":
     p.add_argument("--lang", choices=["en", "hi"], required=True)
     p.add_argument("--privacy", choices=["private", "unlisted", "public"], default="public")
     args = p.parse_args()
-
     tag_list = [t.strip() for t in args.tags.split(",") if t.strip()]
-    upload_short(args.file, args.title, args.description, tag_list, args.lang, args.privacy)
+    video_id = upload_short(args.file, args.title, args.description, tag_list, args.lang, args.privacy)
+    mode = "hindi" if args.lang == "hi" else "english"
+    if os.path.exists("history.json"):
+        with open("history.json", "r", encoding="utf-8") as f:
+            data = json.load(f)
+        for item in reversed(data):
+            if item.get("mode") == mode and not item.get("video_id"):
+                item["video_id"] = video_id
+                break
+        with open("history.json", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            
   
