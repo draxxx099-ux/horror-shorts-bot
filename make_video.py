@@ -524,6 +524,13 @@ def main():
     print("Mode:", MODE)
     print("Generated:", story["title"])
 
+    raw_title = story["title"].strip()
+    yt_title = raw_title if "#shorts" in raw_title.lower() else f"{raw_title} #shorts"
+    with open("title.txt", "w", encoding="utf-8") as f:
+        f.write(yt_title[:100])
+    with open("description.txt", "w", encoding="utf-8") as f:
+        f.write(story["caption"].strip())
+
     img_paths = []
     for i, scene_prompt in enumerate(story["scenes"][:4]):
         path = f"scene_{i}.jpg"
@@ -544,3 +551,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    
