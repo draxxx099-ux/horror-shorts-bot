@@ -52,20 +52,26 @@ jobs:
             echo "No .mp4 file found to upload"
             exit 1
           fi
-          echo "Uploading $VIDEO_FILE ($VIDEO_MODE)..."
+
           if [ "$VIDEO_MODE" = "hindi" ]; then
+            YT_TITLE=$(cat title.txt 2>/dev/null || echo "Raat Ki Kahani #shorts")
+            YT_DESC=$(cat description.txt 2>/dev/null || echo "Ek darawani kahani. #shorts #horror #bhoot")
+            echo "Uploading $VIDEO_FILE ($VIDEO_MODE) with title: $YT_TITLE"
             python youtube_upload.py \
               --file "$VIDEO_FILE" \
-              --title "Raat Ki Kahani #shorts" \
-              --description "Ek darawani kahani. #shorts #horror #bhoot" \
+              --title "$YT_TITLE" \
+              --description "$YT_DESC" \
               --tags "shorts,horror,hindi horror,raat ki kahani,bhoot" \
               --lang hi \
               --privacy public
           else
+            YT_TITLE=$(cat title.txt 2>/dev/null || echo "Midnight Folklore #shorts")
+            YT_DESC=$(cat description.txt 2>/dev/null || echo "A creepy story to keep you awake. #shorts #horror #scarystories")
+            echo "Uploading $VIDEO_FILE ($VIDEO_MODE) with title: $YT_TITLE"
             python youtube_upload.py \
               --file "$VIDEO_FILE" \
-              --title "Midnight Folklore #shorts" \
-              --description "A creepy story to keep you awake. #shorts #horror #scarystories" \
+              --title "$YT_TITLE" \
+              --description "$YT_DESC" \
               --tags "shorts,horror,scary stories,folklore,creepy" \
               --lang en \
               --privacy public
