@@ -68,7 +68,13 @@ def score_story(story):
             timeout=30,
         )
         r.raise_for_status()
-        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        data = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        if isinstance(data, list):
+            data = data[0] if data else {}
+        if not isinstance(data, dict):
+            return {"score": 8, "reason": "fallback"}
+        return {"score": int(data.get("score", 8)), "reason": str(data.get("reason", ""))}
+        
     except Exception as e:
         print(f"Scorer skipped: {e}")
         return {"score": 8, "reason": "fallback"}
