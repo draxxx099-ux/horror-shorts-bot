@@ -29,7 +29,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core
 
       - name: Install Python packages
-        run: pip install --no-cache-dir -r requirements.txt
+        run: pip install --no-cache-dir -r requirements.txt google-api-python-client google-auth
 
       - name: Generate and send video
         env:
@@ -38,4 +38,36 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           VIDEO_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '30 12 * * *' && 'hindi' || 'english') }}
         run: python make_video.py
-        
+
+      - name: Upload to YouTube Shorts
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_EN: ${{ secrets.YT_REFRESH_TOKEN_EN }}
+          YT_REFRESH_TOKEN_HI: ${{ secrets.YT_REFRESH_TOKEN_HI }}
+          VIDEO_MODE: ${{ github.event.inputs.mode || (github.event.schedule == '30 12 * * *' && 'hindi' || 'english') }}
+        run: |
+          VIDEO_FILE=$(ls -t *.mp4 | head -n 1)
+          if [ -z "$VIDEO_FILE" ]; then
+            echo "No .mp4 file found to upload"
+            exit 1
+          fi
+          echo "Uploading $VIDEO_FILE ($VIDEO_MODE)..."
+          if [ "$VIDEO_MODE" = "hindi" ]; then
+            python youtube_upload.py \
+              --file "$VIDEO_FILE" \
+              --title "Raat Ki Kahani #shorts" \
+              --description "Ek darawani kahani. #shorts #horror #bhoot" \
+              --tags "shorts,horror,hindi horror,raat ki kahani,bhoot" \
+              --lang hi \
+              --privacy private
+          else
+            python youtube_upload.py \
+              --file "$VIDEO_FILE" \
+              --title "Midnight Folklore #shorts" \
+              --description "A creepy story to keep you awake. #shorts #horror #scarystories" \
+              --tags "shorts,horror,scary stories,folklore,creepy" \
+              --lang en \
+              --privacy private
+          fi
+          
