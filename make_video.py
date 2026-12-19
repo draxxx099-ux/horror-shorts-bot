@@ -19,7 +19,60 @@ TTS_MODEL = "gemini-3.1-flash-tts-preview"
 TTS_VOICE = "Charon"
 W, H = 1080, 1920
 
+HISTORY_FILE = "history.json"
 
+
+def load_history(limit=25):
+    if not os.path.exists(HISTORY_FILE):
+        return []
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return [h for h in data if h.get("mode") == MODE][-limit:]
+    except Exception:
+        return []
+
+
+def save_history(title, narration):
+    data = []
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            data = []
+    data.append({
+        "date": time.strftime("%Y-%m-%d"),
+        "mode": MODE,
+        "title": title,
+        "hook": narration.split(".")[0][:120],
+    })
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(data[-60:], f, ensure_ascii=False, indent=2)
+
+
+def score_story(story):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
+    check_prompt = (
+        f"Rate this short-form horror story from 1 to 10 on: instant hook, originality, and twist.\n"
+        f"Title: {story['title']}\nScript: {story['narration']}\n"
+        f'Return ONLY JSON: {{"score": 8, "reason": "short reason"}}'
+    )
+    try:
+        r = requests.post(
+            url,
+            json={
+                "contents": [{"parts": [{"text": check_prompt}]}],
+                "generationConfig": {"responseMimeType": "application/json"},
+            },
+            timeout=30,
+        )
+        r.raise_for_status()
+        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    except Exception as e:
+        print(f"Scorer skipped: {e}")
+        return {"score": 8, "reason": "fallback"}
+        
 def generate_story():
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={GEMINI_API_KEY}"
 
@@ -67,7 +120,11 @@ Return ONLY valid JSON with no markdown fences:
   "scenes": ["scene 1 prompt", "scene 2 prompt", "scene 3 prompt", "scene 4 prompt"]
 }
 """.strip()
-
+    recent = load_history()
+    if recent:
+        avoid = "\n".join(f"- {h['title']} ({h['hook']})" for h in recent)
+        prompt += f"\n\nDo NOT repeat these recent stories, hooks, or settings:\n{avoid}"
+        
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
@@ -520,7 +577,16 @@ def send_telegram(video_path, thumb_path, title, caption):
 
 
 def main():
-    story = generate_story()
+        story = None
+    for attempt in range(2):
+        candidate = generate_story()
+        verdict = score_story(candidate)
+        print(f"Attempt {attempt + 1} score: {verdict.get('score')}/10 ({verdict.get('reason')})")
+        story = candidate
+        if verdict.get("score", 0) >= 8:
+            break
+    save_history(story["title"], story["narration"])
+
     print("Mode:", MODE)
     print("Generated:", story["title"])
 
