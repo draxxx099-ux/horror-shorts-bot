@@ -20,6 +20,24 @@ TTS_VOICE = "Charon"
 W, H = 1080, 1920
 
 HISTORY_FILE = "history.json"
+THEMES = {
+    "hindi": [
+        "Garuda Purana warning or forbidden afterlife rule",
+        "Jinn or spirit folklore in an old Indian house or terrace",
+        "Hostel, PG, or late-night train compartment horror",
+        "Grandmother's midnight curfew rule that gets broken",
+        "Mirror, photograph, or shadow acting on its own at 3 AM",
+        "Cursed heirloom, temple bell, or village well legend",
+    ],
+    "english": [
+        "13-night survival challenge with one strict rule",
+        "Mirror rule or reflection behaving slightly wrong",
+        "Elevator game or late-night apartment hallway ritual",
+        "Phone call, baby monitor, or voicemail from inside the house",
+        "House-sitting list of bizarre rules left on the fridge",
+        "Sleep paralysis figure or knocking pattern after midnight",
+    ],
+}
 
 
 def load_history(limit=25):
@@ -33,7 +51,7 @@ def load_history(limit=25):
         return []
 
 
-def save_history(title, narration):
+def save_history(title, narration, theme=""):
     data = []
     if os.path.exists(HISTORY_FILE):
         try:
@@ -44,6 +62,7 @@ def save_history(title, narration):
     data.append({
         "date": time.strftime("%Y-%m-%d"),
         "mode": MODE,
+        "theme": theme,
         "title": title,
         "hook": narration.split(".")[0][:120],
     })
@@ -127,9 +146,16 @@ Return ONLY valid JSON with no markdown fences:
 }
 """.strip()
     recent = load_history()
+    pool = THEMES.get(MODE, THEMES["english"])
+    used_themes = [h.get("theme") for h in recent if h.get("theme")]
+    unused = [t for t in pool if t not in used_themes[-len(pool) + 1:]]
+    chosen_theme = unused[0] if unused else pool[len(recent) % len(pool)]
+    prompt += f"\n\nTheme for this story: {chosen_theme}."
+
     if recent:
         avoid = "\n".join(f"- {h['title']} ({h['hook']})" for h in recent)
         prompt += f"\n\nDo NOT repeat these recent stories, hooks, or settings:\n{avoid}"
+        
         
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -144,7 +170,10 @@ Return ONLY valid JSON with no markdown fences:
             continue
         r.raise_for_status()
         text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return json.loads(text)
+        story = json.loads(text)
+        story["theme"] = chosen_theme
+        return story
+        
 
 
 def make_fallback_bg(out_path, index):
@@ -591,7 +620,7 @@ def main():
         story = candidate
         if verdict.get("score", 0) >= 8:
             break
-    save_history(story["title"], story["narration"])
+    save_history(story["title"], story["narration"], story.get("theme", ""))
 
 
     print("Mode:", MODE)
