@@ -577,7 +577,7 @@ def send_telegram(video_path, thumb_path, title, caption):
 
 
 def main():
-        story = None
+    story = None
     for attempt in range(2):
         candidate = generate_story()
         verdict = score_story(candidate)
@@ -586,6 +586,7 @@ def main():
         if verdict.get("score", 0) >= 8:
             break
     save_history(story["title"], story["narration"])
+
 
     print("Mode:", MODE)
     print("Generated:", story["title"])
