@@ -60,7 +60,7 @@ jobs:
               --description "Ek darawani kahani. #shorts #horror #bhoot" \
               --tags "shorts,horror,hindi horror,raat ki kahani,bhoot" \
               --lang hi \
-              --privacy private
+              --privacy public
           else
             python youtube_upload.py \
               --file "$VIDEO_FILE" \
@@ -68,6 +68,6 @@ jobs:
               --description "A creepy story to keep you awake. #shorts #horror #scarystories" \
               --tags "shorts,horror,scary stories,folklore,creepy" \
               --lang en \
-              --privacy private
+              --privacy public
           fi
           
