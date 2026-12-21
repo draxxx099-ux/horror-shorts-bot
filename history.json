@@ -25,7 +25,7 @@
     "title": "NEVER BLINK AT MIDNIGHT",
     "hook": "Never stare into a bathroom mirror at exactly 3 AM",
     "video_id": "a8ShMa-nsUQ",
-    "views": 126,
+    "views": 120,
     "likes": 2
   },
   {
@@ -34,7 +34,9 @@
     "theme": "Elevator game or late-night apartment hallway ritual",
     "title": "THE FOURTH FLOOR RITUAL",
     "hook": "Rule one of the midnight elevator game: never press four in a building with only three floors",
-    "video_id": "GrPfHb3WvHs"
+    "video_id": "GrPfHb3WvHs",
+    "views": 10,
+    "likes": 0
   },
   {
     "date": "2026-12-20",
@@ -43,5 +45,13 @@
     "title": "चौखट का नियम",
     "hook": "रात के ठीक ढाई बजे घर के मुख्य दरवाजे की चौखट को कभी लांघना मत। गरुड़ पुराण की चेतावनी है कि इस पहर यमदूत भटकती आत्माओं ",
     "video_id": "Koiwt1FSsUA"
+  },
+  {
+    "date": "2026-12-21",
+    "mode": "english",
+    "theme": "Phone call, baby monitor, or voicemail from inside the house",
+    "title": "CALL FROM THE NURSERY",
+    "hook": "My wife and I stared at the glowing baby monitor as a raspy voice whispered our names from the speaker upstairs",
+    "video_id": "Q9xtnhWXl4I"
   }
 ]
