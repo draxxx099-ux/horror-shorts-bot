@@ -35,7 +35,7 @@
     "title": "THE FOURTH FLOOR RITUAL",
     "hook": "Rule one of the midnight elevator game: never press four in a building with only three floors",
     "video_id": "GrPfHb3WvHs",
-    "views": 10,
+    "views": 12,
     "likes": 0
   },
   {
@@ -54,7 +54,9 @@
     "theme": "Phone call, baby monitor, or voicemail from inside the house",
     "title": "CALL FROM THE NURSERY",
     "hook": "My wife and I stared at the glowing baby monitor as a raspy voice whispered our names from the speaker upstairs",
-    "video_id": "Q9xtnhWXl4I"
+    "video_id": "Q9xtnhWXl4I",
+    "views": 0,
+    "likes": 0
   },
   {
     "date": "2026-12-21",
@@ -63,5 +65,13 @@
     "title": "रात की मुंडेर",
     "hook": "रात के ठीक दो बजे पुराने दालान की बालकनी में कभी अकेले मत टहलना। दादी कहती थीं कि इस पहर खामोश रातों में जिन्नात इंसानी ",
     "video_id": "Xro1NKJ2WzI"
+  },
+  {
+    "date": "2026-12-22",
+    "mode": "english",
+    "theme": "House-sitting list of bizarre rules left on the fridge",
+    "title": "HOUSE SITTING RULES FATAL",
+    "hook": "The fridge note had twelve bizarre house sitting rules, but rule thirteen was scrawled in fresh blood",
+    "video_id": "kXVKjQlWQDU"
   }
 ]
