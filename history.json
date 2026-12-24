@@ -94,7 +94,9 @@
     "theme": "Hostel, PG, or late-night train compartment horror",
     "title": "हॉस्टल का कमरा",
     "hook": "रात के ठीक साढ़े तीन बजे कॉलेज हॉस्टल के कमरे का दरवाजा अंदर से बंद रखना। गरुड़ पुराण के अनुसार, इस पहर प्रेत आत्माएं भट",
-    "video_id": "1hImOgMhFn8"
+    "video_id": "1hImOgMhFn8",
+    "views": 0,
+    "likes": 0
   },
   {
     "date": "2026-12-24",
@@ -103,5 +105,13 @@
     "title": "THE THIRTEENTH ATTIC CHAIR",
     "hook": "Night thirteen of the attic challenge demanded I sit in the thirteenth chair without breathing",
     "video_id": "6OLua87ScNM"
+  },
+  {
+    "date": "2026-12-24",
+    "mode": "hindi",
+    "theme": "Grandmother's midnight curfew rule that gets broken",
+    "title": "दादी की चेतावनी",
+    "hook": "रात के ठीक बारह बजे दादी की एक ही सख्त चेतावनी थी—कमरे की खिड़की कभी मत खोलना। आज गर्मी ज्यादा थी, तो राहुल से रहा नहीं ",
+    "video_id": "Nl0ip4xnp8g"
   }
 ]
