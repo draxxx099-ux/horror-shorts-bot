@@ -104,7 +104,9 @@
     "theme": "13-night survival challenge with one strict rule",
     "title": "THE THIRTEENTH ATTIC CHAIR",
     "hook": "Night thirteen of the attic challenge demanded I sit in the thirteenth chair without breathing",
-    "video_id": "6OLua87ScNM"
+    "video_id": "6OLua87ScNM",
+    "views": 0,
+    "likes": 0
   },
   {
     "date": "2026-12-24",
@@ -113,5 +115,13 @@
     "title": "दादी की चेतावनी",
     "hook": "रात के ठीक बारह बजे दादी की एक ही सख्त चेतावनी थी—कमरे की खिड़की कभी मत खोलना। आज गर्मी ज्यादा थी, तो राहुल से रहा नहीं ",
     "video_id": "Nl0ip4xnp8g"
+  },
+  {
+    "date": "2026-12-25",
+    "mode": "english",
+    "theme": "Mirror rule or reflection behaving slightly wrong",
+    "title": "NEVER STARE TOO LONG",
+    "hook": "My reflection blinked a full three seconds after I did, shattering the golden rule of the bathroom glass",
+    "video_id": "xY3FVlf1jSo"
   }
 ]
