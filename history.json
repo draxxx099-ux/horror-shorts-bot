@@ -114,7 +114,9 @@
     "theme": "Grandmother's midnight curfew rule that gets broken",
     "title": "दादी की चेतावनी",
     "hook": "रात के ठीक बारह बजे दादी की एक ही सख्त चेतावनी थी—कमरे की खिड़की कभी मत खोलना। आज गर्मी ज्यादा थी, तो राहुल से रहा नहीं ",
-    "video_id": "Nl0ip4xnp8g"
+    "video_id": "Nl0ip4xnp8g",
+    "views": 1,
+    "likes": 0
   },
   {
     "date": "2026-12-25",
@@ -123,5 +125,12 @@
     "title": "NEVER STARE TOO LONG",
     "hook": "My reflection blinked a full three seconds after I did, shattering the golden rule of the bathroom glass",
     "video_id": "xY3FVlf1jSo"
+  },
+  {
+    "date": "2026-12-25",
+    "mode": "hindi",
+    "theme": "Mirror, photograph, or shadow acting on its own at 3 AM",
+    "title": "रात की परछाई",
+    "hook": "रात के ठीक तीन बजे अपने शयनकक्ष की दीवार पर टंगे बड़े आईने के सामने कभी खड़े मत होना। गरुड़ पुराण की चेतावनी है कि ब्रह्"
   }
 ]
